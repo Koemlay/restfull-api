@@ -4,7 +4,6 @@ import co.istad.koemlay.employeerestfulapi.dto.CreateEmployeeRequest;
 import co.istad.koemlay.employeerestfulapi.dto.EmployeeResponse;
 import co.istad.koemlay.employeerestfulapi.dto.UpdateEmployeeRequest;
 import co.istad.koemlay.employeerestfulapi.service.EmployeeService;
-import io.swagger.v3.oas.models.security.SecurityScheme;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -30,6 +29,7 @@ public class EmployeeController {
     }
 
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     public EmployeeResponse createEmployee(
             @Valid @RequestBody CreateEmployeeRequest createRequest
     ) {
@@ -43,7 +43,7 @@ public class EmployeeController {
         return service.searchEmployees(name);
     }
 
-    @PutMapping("/{id}")
+    @PatchMapping("/{id}")
     public EmployeeResponse updateEmployeeById(
             @PathVariable Integer id,
             @Valid @RequestBody UpdateEmployeeRequest request

@@ -1,12 +1,14 @@
 package co.istad.koemlay.employeerestfulapi.exception;
 
 import lombok.Builder;
+import lombok.Data;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
 @Builder
-public record ErrorResponse(
+public record ErrorResponse<T>(
 
         Boolean status,
 
@@ -17,6 +19,5 @@ public record ErrorResponse(
         List<FieldErrorResponse> errors,
 
         LocalDateTime timestamp
-
 ) {
 }
