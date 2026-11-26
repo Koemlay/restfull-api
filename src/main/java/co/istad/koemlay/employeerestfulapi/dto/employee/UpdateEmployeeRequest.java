@@ -1,11 +1,9 @@
-package co.istad.koemlay.employeerestfulapi.dto;
+package co.istad.koemlay.employeerestfulapi.dto.employee;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-public record EmployeeResponse(
-
-        Integer id,
+public record UpdateEmployeeRequest(
 
         String name,
 

@@ -1,120 +1,278 @@
 package co.istad.koemlay.employeerestfulapi.service.impl;
 
 import co.istad.koemlay.employeerestfulapi.Mapper.EmployeeMapper;
+import co.istad.koemlay.employeerestfulapi.domain.Department;
 import co.istad.koemlay.employeerestfulapi.domain.Employee;
-import co.istad.koemlay.employeerestfulapi.dto.CreateEmployeeRequest;
-import co.istad.koemlay.employeerestfulapi.dto.EmployeeResponse;
-import co.istad.koemlay.employeerestfulapi.dto.UpdateEmployeeRequest;
+import co.istad.koemlay.employeerestfulapi.dto.employee.CreateEmployeeRequest;
+import co.istad.koemlay.employeerestfulapi.dto.employee.EmployeeResponse;
+import co.istad.koemlay.employeerestfulapi.dto.employee.UpdateEmployeeRequest;
+import co.istad.koemlay.employeerestfulapi.repository.DepartmentRepository;
 import co.istad.koemlay.employeerestfulapi.repository.EmployeeRepository;
 import co.istad.koemlay.employeerestfulapi.service.EmployeeService;
+import co.istad.koemlay.employeerestfulapi.util.PageResponse;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
-import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
+//@Transactional(readOnly = true)
 public class EmployeeServiceImpl implements EmployeeService {
 
-    private final EmployeeRepository repository;
-    private final EmployeeMapper mapper;
+    private final EmployeeRepository employeeRepository;
+    private final EmployeeMapper employeeMapper;
+
+    private final DepartmentRepository departmentRepository;
 
 
     @Override
     public List<EmployeeResponse> getAll() {
-
-        List<Employee> employees = repository.findAll();
-
-        return employees
+        return employeeRepository.findAll()
                 .stream()
-                .map(mapper::toResponse)
+                .map(employeeMapper::toResponse)
                 .toList();
     }
 
     @Override
-    public EmployeeResponse getEmployeeById(Integer id) {
+    public EmployeeResponse getEmployeeById(String id) {
 
-        Employee foundEmployee = repository.findById(id)
-                .orElseThrow(
-                        () -> new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Employee has not found"
-                        )
-                );
+        Employee emp = getById(id);
 
-        return mapper.toResponse(foundEmployee);
+        return employeeMapper.toResponse(emp);
+
     }
 
+    @Transactional
     @Override
     public EmployeeResponse createEmployee(CreateEmployeeRequest employeeRequest) {
 
-        if(repository.existsByEmail(employeeRequest.email())){
+        Department existDepartment = departmentRepository
+                .findById(employeeRequest.departmentId())
+                .orElseThrow(
+                        () -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Department has not been found"
+                        )
+                );
+
+        if (employeeRepository.existsByEmail(employeeRequest.email())) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Email is already exist"
+                    "Email is already existed"
             );
         }
 
-        Employee employee = mapper.fromCreateEmployeeRequest(employeeRequest);
-        employee.setIsActive(Boolean.TRUE);
+        Employee emp = employeeMapper.fromCreateEmployeeRequest(employeeRequest);
+        emp.setIsActive(Boolean.TRUE);
+        emp.setDepartment(existDepartment);
 
-        repository.save(employee);
+        employeeRepository.save(emp);
 
-        return mapper.toResponse(employee);
+        return employeeMapper.toResponse(emp);
+
     }
 
     @Override
-    public List<EmployeeResponse> searchEmployees(String name) {
+    public EmployeeResponse updateEmployeeById(String id, UpdateEmployeeRequest updateEmployeeRequest) {
+        return null;
+    }
 
-        List<Employee> employees = repository
-                .findAllByNameContainingIgnoreCase(name);
+    @Override
+    public void deleteEmployeeById(String id) {
 
-        return employees
+    }
+
+    @Transactional
+    @Override
+    public void updateEmployeeStatus(String id, Boolean status) {
+
+        checkIdExists(id);
+
+        employeeRepository.updateEmployeeStatus(id, status);
+    }
+
+    @Override
+    public PageResponse<EmployeeResponse> getAllWithPage(int page, int size) {
+
+        if (page < 0 || size < 1) {
+            throw  new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    """
+                    Invalid page request
+                    Page and Size must be positive"""
+            );
+        }
+
+        Pageable pageable = PageRequest.of(page, size);
+
+//        Page<Employee> employees = employeeRepository.findAll(pageable);
+
+        Page<Employee> employees = employeeRepository.findAllByIsActiveTrue(pageable);
+
+        return PageResponse.<EmployeeResponse>builder()
+                .content(employees.getContent().stream().map(employeeMapper::toResponse).toList())
+                .pageNumber(employees.getNumber())
+                .size(employees.getSize())
+                .totalElement(employees.getTotalElements())
+                .totalPages(employees.getTotalPages())
+                .build();
+    }
+
+    @Override
+    public EmployeeResponse bulkCreate(List<CreateEmployeeRequest> createRequest) {
+
+        for (CreateEmployeeRequest request: createRequest) {
+            Department existDepartment = departmentRepository
+                    .findById(request.departmentId())
+                    .orElseThrow(
+                            () -> new ResponseStatusException(
+                                    HttpStatus.NOT_FOUND,
+                                    "Department has not been found"
+                            )
+                    );
+
+            if (employeeRepository.existsByEmail(request.email())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Email is already existed"
+                );
+            }
+
+            Employee emp = employeeMapper.fromCreateEmployeeRequest(request);
+            emp.setIsActive(Boolean.TRUE);
+            emp.setDepartment(existDepartment);
+
+            employeeRepository.save(emp);
+        }
+
+        return null;
+    }
+
+    private void checkIdExists(String id) {
+        if(!employeeRepository.existsById(id)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Employee has not been found"
+            );
+        }
+    }
+
+    private Employee getById(String id) {
+        return employeeRepository.findById(id)
+                .orElseThrow(
+                        () -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Employee has not been found"
+                        )
+                );
+    }
+
+    @Override
+    public List<EmployeeResponse> searchEmployee(String keyword) {
+
+        return employeeRepository
+                .findByNameContainingIgnoreCaseOrEmailContainingIgnoreCase(
+                        keyword,
+                        keyword
+                )
                 .stream()
-                .map(mapper::toResponse)
+                .map(employeeMapper::toResponse)
                 .toList();
     }
 
     @Override
-    public EmployeeResponse updateEmployeeById(Integer id, UpdateEmployeeRequest updateEmployeeRequest) {
-
-        Employee employee = repository.findById(id)
-                .orElseThrow(
-                        () -> new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Employee has been found"
-                        )
-                );
-
-        if(repository.existsByEmail(updateEmployeeRequest.email())){
+    public PageResponse<EmployeeResponse> getEmployeeByDepartment(String departmentId, int page, int size, String sortBy, String direction) {
+        if (page < 0 || size < 1) {
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Email is already exist"
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid page or size"
             );
         }
 
+        if (!departmentRepository.existsById(departmentId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Department has not been found"
+            );
+        }
 
-        mapper.updateEntity(employee, updateEmployeeRequest);
+        // Prevent sorting by invalid properties
+        List<String> allowedFields = List.of(
+                "name", "email", "salary", "hireDate"
+        );
 
-        Employee updateEmployee = repository.save(employee);
+        if (!allowedFields.contains(sortBy)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid sort field"
+            );
+        }
 
-        return mapper.toResponse(updateEmployee);
+        Sort.Direction sortDirection;
+
+        try {
+            sortDirection = Sort.Direction.fromString(direction);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Direction must be asc or desc"
+            );
+        }
+
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(sortDirection, sortBy)
+        );
+
+        Page<Employee> employees = employeeRepository
+                .findByDepartment_Id(
+                        departmentId,
+                        pageable
+                );
+
+        return PageResponse.<EmployeeResponse>builder()
+                .content(
+                        employees.getContent()
+                                .stream()
+                                .map(employeeMapper::toResponse)
+                                .toList()
+                )
+                .pageNumber(employees.getNumber())
+                .size(employees.getSize())
+                .totalElement(employees.getTotalElements())
+                .totalPages(employees.getTotalPages())
+                .build();
     }
 
     @Override
-    public void deleteEmployeeById(Integer id) {
+    public void transferEmployee(String employeeId, String departmentId) {
+        Employee employee = getById(employeeId);
 
-        if (!repository.existsById(id)){
+        Department department = departmentRepository
+                .findById(departmentId)
+                .orElseThrow(
+                        () -> new ResponseStatusException(
+                                HttpStatus.BAD_REQUEST,
+                                "Destination department is inactive"
+                        )
+                );
+        if (!Boolean.TRUE.equals(department.getIsActive())) {
             throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Employee not been found"
+                    HttpStatus.BAD_REQUEST,
+                    "Destination department is inactive"
             );
         }
+        employee.setDepartment(department);
 
-        repository.deleteById(id);
+        employeeRepository.save(employee);
     }
 }
-
