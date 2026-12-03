@@ -5,10 +5,20 @@ spring:
     url: jdbc:postgresql://localhost:5555/employee_db
     username: employee_user
     password: employee_password
+
+    servlet:
+      multipart:
+        max-file-size: 5MB
+        max-request-size: 25MB
+
   jpa:
     hibernate:
       ddl-auto: create-drop
-      # ddl-auto: update
+
     show-sql: true
+  media:
+    location: /Users/mac/Desktop/Full Stack G3/SpringBoot/employee-restful-api
+    client-url: /media
+    base-url: http://localhost:6060
 server:
   port: 6060
